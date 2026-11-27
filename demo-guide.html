@@ -91,11 +91,11 @@ a{color:inherit}.page{width:min(1140px,calc(100% - 24px));margin:0 auto;padding:
 const CONFIG = {
   "systemName": "DPRO 社労士・顧問先対応 LINE",
   "pageTitle": "DPRO 社労士・顧問先対応 LINE｜公開操作デモ・画面一覧",
-  "heroCopy": "顧問先の労務相談・手続き依頼を、必要書類・期限・進捗まで事務所と共有。面談、顧問先マイページ、担当者ワーク、オーナー管理までを実在する4画面・5ステップで確認できます。",
+  "heroCopy": "顧問先の労務相談・手続き依頼から必要書類・期限・進捗まで、5つの公開DEMO画面で確認できます。",
   "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/sharoushi.html",
-  "primaryDemoUrl": "index.html?purpose=consultation",
+  "primaryDemoUrl": "product-ready-demo/index.html?purpose=consultation",
   "notice": "公開デモでは、実在する会社名・担当者名・従業員名・電話番号・メールアドレス・マイナンバー・本人確認書類・診断書・口座情報・社会保険等の個人番号を入力・添付しないでください。必ず架空の営業デモ情報だけを使用してください。",
-  "screenIntro": "最初に01で労務相談または手続き依頼を送り、02の顧問先マイページで必要書類・期限・進捗を確認します。事務所側はデモ管理コード1234で担当者ワーク→オーナーPCへ進みます。",
+  "screenIntro": "顧問先受付・マイページ・担当者ワーク・管理者PCを、各画面のDEMOボタンから体験できます。管理者と担当者は別々の既存認証を使用します。",
   "journeyIntro": "相談・手続き依頼がメールに散らばる課題を、顧問先受付から必要書類・期限・担当者業務・管理まで5ステップで確認します。",
   "adminCode": "1234",
   "quickInfo": [
@@ -105,11 +105,11 @@ const CONFIG = {
     },
     {
       "label": "ADMIN CODE",
-      "text": "事務所側デモ管理コード：1234"
+      "text": "管理者1234／担当者は専用DEMO認証ボタン"
     },
     {
       "label": "SCREEN STRUCTURE",
-      "text": "4画面で受付・必要書類・期限・担当者管理を5ステップ確認"
+      "text": "顧問先受付・マイページ・担当者・管理者PC・受付iPad"
     }
   ],
   "screens": [
@@ -123,7 +123,7 @@ const CONFIG = {
         "面談予約"
       ],
       "note": "<b>最初にここから：</b>画面内の営業デモ用サンプルを使用してください。機密情報・個人番号・本人確認書類等は入力しないでください。",
-      "url": "index.html?purpose=consultation",
+      "url": "product-ready-demo/index.html?purpose=consultation",
       "cta": "相談・手続き受付を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-sharoushi.html"
     },
@@ -137,7 +137,7 @@ const CONFIG = {
         "面談予定"
       ],
       "note": "<b>営業デモ：</b>画面に用意された架空会社のデモボタンを使用してください。実在顧問先の情報は入力しないでください。",
-      "url": "member.html",
+      "url": "product-ready-demo/member.html",
       "cta": "顧問先マイページを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-sharoushi.html"
     },
@@ -150,8 +150,8 @@ const CONFIG = {
         "手続き案件",
         "期限タスク"
       ],
-      "note": "<b>デモ管理コード：</b>1234。公開デモではサンプル案件のみを操作し、実在する労務情報を登録しないでください。",
-      "url": "staff.html",
+      "note": "担当者専用DEMO認証ボタンを使用します。実在する労務情報は登録しないでください。",
+      "url": "product-ready-demo/staff.html",
       "cta": "担当者ワークを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-sharoushi.html"
     },
@@ -164,10 +164,23 @@ const CONFIG = {
         "顧問先・案件検索",
         "担当者管理"
       ],
-      "note": "<b>デモ管理コード：</b>1234。04「期限・案件」と05「顧問先／担当者管理」は同じowner.html内で確認します。",
-      "url": "owner.html",
+      "note": "管理者DEMOボタン（1234）を使用します。",
+      "url": "product-ready-demo/owner.html",
       "cta": "オーナーPCを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-sharoushi.html"
+    },
+    {
+      "step": "06 / RECEPTION IPAD",
+      "title": "受付iPad｜面談・来所対応",
+      "description": "受付・来所対応画面を確認します。",
+      "tags": [
+        "面談",
+        "受付"
+      ],
+      "note": "管理者DEMOボタンを使用します。",
+      "url": "product-ready-demo/owner-ipad.html",
+      "cta": "受付iPadを開く",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/sharoushi.html"
     }
   ],
   "journey": [

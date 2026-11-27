@@ -23,7 +23,7 @@
   const API_BASE_URL =
     "https://ropwvdnohadwxfbkcopx.supabase.co/functions/v1/dpro-sharoushi-control-gateway-v2";
   const GITHUB_PAGES_BASE_URL =
-    "https://dpromstk2000-lab.github.io/dpro-consult-line";
+    "https://dpromstk2000-lab.github.io/dpro-consult-line/product-ready-demo";
   const OFFICE_CODE = "dpro_consult_demo";
   const DEFAULT_ADMIN_CODE = "1234";
   const APP_NAME = "DPRO 社労士・顧問先対応 LINE";
@@ -31,13 +31,14 @@
   const TIMEZONE = "Asia/Tokyo";
   const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
 
+  // CONSULT_DEMO_STORAGE_R1
   const STORAGE_KEYS = Object.freeze({
-    ADMIN_CODE: "dpro_consult_admin_code",
-    LINE_USER_ID: "dpro_consult_line_user_id",
-    COMPANY_CODE: "dpro_consult_company_code",
-    CONTACT_PHONE: "dpro_consult_contact_phone",
-    LAST_PAGE: "dpro_consult_last_page",
-    STAFF_SESSION: "dpro_consult_staff_session",
+    ADMIN_CODE: /\/staff\.html$/.test(location.pathname) ? "dpro_consult_public_demo_staff_pin" : "dpro_consult_public_demo_admin_code",
+    LINE_USER_ID: "dpro_consult_public_demo_line_user_id",
+    COMPANY_CODE: "dpro_consult_public_demo_company_code",
+    CONTACT_PHONE: "dpro_consult_public_demo_contact_phone",
+    LAST_PAGE: "dpro_consult_public_demo_last_page",
+    STAFF_SESSION: "dpro_consult_public_demo_staff_session",
   });
 
   const PAGE_URLS = Object.freeze({
@@ -264,6 +265,7 @@
   }
 
   async function apiFetch(path, options = {}) {
+    if (path === API_ENDPOINTS.ADMIN_DEMO_PREPARE) throw new DproApiError("公開DEMOでは共通データの初期化はできません。", 403);
     const {
       method = "GET",
       query = {},
