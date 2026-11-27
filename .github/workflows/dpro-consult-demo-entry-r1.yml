@@ -1,0 +1,113 @@
+name: DPRO CONSULT DEMO ENTRY R1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-consult-demo-entry-r1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: dpro-consult-demo-entry-r1
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install QA tools
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install chromium
+      - name: Patch and verify
+        run: |
+          cat > product-ready-demo/consult-demo-entry.js <<'JS'
+          (()=>{'use strict';
+          function init(){const c=window.DPRO_CONSULT;const file=location.pathname.split('/').pop();
+          if(!location.pathname.includes('/product-ready-demo/')||!c||c.OFFICE_CODE!=='dpro_consult_demo'||c.DEFAULT_ADMIN_CODE!=='1234'||c.API_BASE_URL!=='https://ropwvdnohadwxfbkcopx.supabase.co/functions/v1/dpro-sharoushi-control-gateway-v2')return;
+          if(document.getElementById('consultDemoNav'))return;
+          const style=document.createElement('style');style.textContent=`.consult-demo-nav{box-sizing:border-box;width:calc(100% - 24px);max-width:1100px;margin:12px auto;padding:12px;border:1px solid #a8d7cf;border-radius:12px;background:#f1faf7;color:#124b42;font:14px/1.5 sans-serif}.consult-demo-nav strong{font-size:17px}.consult-demo-nav p{margin:4px 0 8px}.consult-demo-nav .roles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.consult-demo-nav a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;background:#fff;border:1px solid #93c6bb;border-radius:8px;color:#174e45;text-decoration:none;font-weight:700;padding:4px}.consult-demo-nav a[aria-current=page]{background:#125b4e;color:white}#consultDemoQuick{width:100%;min-height:48px;margin:10px 0;border:0;border-radius:9px;background:#08765e;color:white;font:700 15px/1.5 sans-serif;cursor:pointer}#consultDemoQuick:disabled{opacity:.6}.login-card .consult-demo-nav{width:100%;margin:10px 0}.login-card .consult-demo-nav .roles{grid-template-columns:repeat(2,minmax(0,1fr))} @media(max-width:640px){.consult-demo-nav .roles{grid-template-columns:repeat(2,minmax(0,1fr))}.login-overlay{overflow:auto!important}}`;document.head.append(style);
+          const roles=[['index.html?purpose=consultation','顧問先受付'],['member.html','顧問先マイページ'],['staff.html','担当者ワーク'],['owner.html','管理者PC'],['owner-ipad.html','受付iPad']];
+          function nav(id){const n=document.createElement('nav');n.id=id;n.className='consult-demo-nav';n.setAttribute('aria-label','公開DEMO役割切替');const t=document.createElement('strong');t.textContent='DPRO CONSULT｜公開DEMO';n.append(t);const p=document.createElement('p');p.textContent='架空の顧問先のみで体験してください。実在する労務情報・個人情報は入力しないでください。';n.append(p);const r=document.createElement('div');r.className='roles';for(const [href,label] of roles){const a=document.createElement('a');a.href=href;a.textContent=label;if(href.split('?')[0]===file)a.setAttribute('aria-current','page');r.append(a)}n.append(r);return n;}
+          document.body.prepend(nav('consultDemoNav'));
+          const reset=document.getElementById('demo-prepare-btn');if(reset){reset.disabled=true;reset.hidden=true;reset.style.setProperty('display','none','important');}
+          const input=document.getElementById('login-admin-code'),submit=document.getElementById('login-btn');const card=document.querySelector('#login-overlay .login-card');
+          function button(label,click,target){const b=document.createElement('button');b.id='consultDemoQuick';b.type='button';b.textContent=label;b.addEventListener('click',click);target.before(b);if(submit){const sync=()=>b.disabled=submit.disabled;new MutationObserver(sync).observe(submit,{attributes:true,attributeFilter:['disabled']});sync();}return b;}
+          if(card&&input&&submit){card.append(nav('consultDemoLoginNav'));const staff=file==='staff.html';button(staff?'担当者DEMOを体験する':'管理者DEMOを体験する',()=>{if(submit.disabled)return;input.value=staff?'1001':'1234';submit.click()},submit);}
+          else if(file==='member.html'){const sample=document.querySelector('[data-demo="1"]'),form=document.getElementById('login-form');if(sample&&form&&submit)button('サンプル顧問先で体験する',()=>{if(submit.disabled)return;sample.click();form.requestSubmit(submit)},form);}
+          else if(file==='index.html'){const sample=document.querySelector('[data-demo-company="1"]');if(sample)button('サンプル顧問先を入力する',()=>sample.click(),sample);}}
+          if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
+          JS
+          python - <<'PYCODE'
+          from pathlib import Path
+          import re,json,threading,http.server,functools
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd();demo=root/'product-ready-demo';qa=root/'consult-demo-qa';qa.mkdir(exist_ok=True)
+          assert 'SHAROUSHI-PR3-STATIC-SAFE-DEMO' in (demo/'SAFE_DEMO_VERSION.txt').read_text()
+          cfg=demo/'config.js';s=cfg.read_text();assert 'dpro_consult_demo' in s and 'DEFAULT_ADMIN_CODE = "1234"' in s and 'X-DPRO-Demo' in s and 'dpro-sharoushi-control-gateway-v2' in s
+          # Existing safe demo gateway and server authentication remain intact. Scope page links and stored demo credentials.
+          old='"https://dpromstk2000-lab.github.io/dpro-consult-line"';new='"https://dpromstk2000-lab.github.io/dpro-consult-line/product-ready-demo"'
+          assert old in s or new in s;s=s.replace(old,new)
+          if 'CONSULT_DEMO_STORAGE_R1' not in s:
+              s=s.replace('const STORAGE_KEYS = Object.freeze({','// CONSULT_DEMO_STORAGE_R1\n  const STORAGE_KEYS = Object.freeze({',1)
+              s=re.sub(r'("dpro_consult_)(admin_code|line_user_id|company_code|contact_phone|last_page|staff_session)(")',r'\1public_demo_\2\3',s)
+              s=s.replace('ADMIN_CODE: "dpro_consult_public_demo_admin_code",','ADMIN_CODE: /\\/staff\\.html$/.test(location.pathname) ? "dpro_consult_public_demo_staff_pin" : "dpro_consult_public_demo_admin_code",')
+              # Never run the shared reset from a public demo, including direct calls through this client.
+              marker='async function apiFetch(path, options = {}) {';assert marker in s
+              s=s.replace(marker,marker+'\n    if (path === API_ENDPOINTS.ADMIN_DEMO_PREPARE) throw new DproApiError("公開DEMOでは共通データの初期化はできません。", 403);',1)
+          cfg.write_text(s)
+          pages=['index.html','member.html','staff.html','owner.html','owner-ipad.html']
+          for name in pages:
+              p=demo/name;s=p.read_text();assert 'config.js' in s and '</body>' in s.lower()
+              if 'consult-demo-entry.js' not in s:s=re.sub(r'</body>','<script defer src="./consult-demo-entry.js?v=R1"></script>\n</body>',s,count=1,flags=re.I)
+              p.write_text(s)
+          # Both existing guides use identical role destinations, but the root guide always links into the safe demo subtree.
+          for p,prefix in [(root/'demo-guide.html','product-ready-demo/'),(demo/'demo-guide.html','')]:
+              s=p.read_text();m=re.search(r'const CONFIG = (\{.*?\});',s,re.S);assert m
+              c=json.loads(m.group(1));assert '社労士' in c['systemName'];c['primaryDemoUrl']=prefix+'index.html?purpose=consultation';c['screenIntro']='顧問先受付・マイページ・担当者ワーク・管理者PCを、各画面のDEMOボタンから体験できます。管理者と担当者は別々の既存認証を使用します。'
+              c['quickInfo'][1]['text']='管理者1234／担当者は専用DEMO認証ボタン';
+              for x in c['screens']:
+                  url=x['url'].removeprefix('product-ready-demo/');assert url.split('?')[0] in pages;x['url']=prefix+url
+                  if url.startswith('staff.html'):x['note']='担当者専用DEMO認証ボタンを使用します。実在する労務情報は登録しないでください。'
+                  if url.startswith('owner.html'):x['note']='管理者DEMOボタン（1234）を使用します。'
+              if not any(x['url'].endswith('owner-ipad.html') for x in c['screens']):c['screens'].append({'step':'06 / RECEPTION IPAD','title':'受付iPad｜面談・来所対応','description':'受付・来所対応画面を確認します。','tags':['面談','受付'],'note':'管理者DEMOボタンを使用します。','url':prefix+'owner-ipad.html','cta':'受付iPadを開く','officialUrl':c['officialUrl']})
+              c['heroCopy']='顧問先の労務相談・手続き依頼から必要書類・期限・進捗まで、5つの公開DEMO画面で確認できます。';c['quickInfo'][2]['text']='顧問先受付・マイページ・担当者・管理者PC・受付iPad'
+              s=s[:m.start(1)]+json.dumps(c,ensure_ascii=False,indent=2)+s[m.end(1):];p.write_text(s)
+          # Serve actual patched frontend; no external requests (including auth, LINE, or writes).
+          class Quiet(http.server.SimpleHTTPRequestHandler):
+              def log_message(self,*args):pass
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)));threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}/';results=[]
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(args=['--no-sandbox'])
+              for name in pages:
+                  for width in [390,1440]:
+                      page=b.new_page(viewport={'width':width,'height':900});page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());page.goto(base+'product-ready-demo/'+name,wait_until='domcontentloaded');nav=page.locator('#consultDemoNav');nav.wait_for(state='attached');assert nav.locator('a').count()==5;assert page.locator('#consultDemoQuick').count()==1
+                      assert all(not x.startswith('http') for x in nav.locator('a').evaluate_all('(a)=>a.map(x=>x.getAttribute("href"))'))
+                      if name in ['owner.html','staff.html','owner-ipad.html']:assert page.locator('#consultDemoLoginNav a').count()==5
+                      if name=='owner.html':assert page.locator('#demo-prepare-btn').evaluate('(e)=>e.disabled&&e.hidden')
+                      assert page.evaluate("DPRO_CONSULT.PAGE_URLS.OWNER.includes('/product-ready-demo/')")
+                      results.append({'page':name,'width':width,'entry':'PASS'});page.close()
+              for name in ['demo-guide.html','product-ready-demo/demo-guide.html']:
+                  page=b.new_page();page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());page.goto(base+name);assert page.locator('#primaryDemoLink').get_attribute('href').endswith('index.html?purpose=consultation');assert page.locator('.card a.open').count()==5 or page.locator('a.open').count()==5
+                  if name=='demo-guide.html':assert page.locator('#primaryDemoLink').get_attribute('href').startswith('product-ready-demo/')
+                  results.append({'page':name,'routing':'PASS'});page.close()
+              b.close()
+          server.shutdown();(qa/'RESULT.json').write_text(json.dumps({'checks':results,'external_requests':'blocked','real_auth':'not tested','business_mutation':0},ensure_ascii=False,indent=2));print(json.dumps(results,ensure_ascii=False))
+          PYCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CONSULT-DEMO-ENTRY-R1-QA
+          path: consult-demo-qa/
+          if-no-files-found: warn
+      - name: Commit verified files only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- demo-guide.html product-ready-demo/demo-guide.html product-ready-demo/config.js product-ready-demo/consult-demo-entry.js product-ready-demo/index.html product-ready-demo/member.html product-ready-demo/staff.html product-ready-demo/owner.html product-ready-demo/owner-ipad.html
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'DPRO CONSULT DEMO ENTRY R1'
+          git push origin HEAD:main
