@@ -1,0 +1,94 @@
+name: CONSULT R2.2 business deep links
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-consult-r22-business.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-consult-r22-business
+  cancel-in-progress: false
+jobs:
+  qa-and-apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser QA
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Guard latest source and apply scoped changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$(git hash-object consult-owner-demo.html)" = "5f2625e37bd43eea3d832e4c84de73700645a1c1" ] || { echo "SOURCE CHANGED: consult-owner-demo.html"; exit 1; }
+          python - <<'PY_PATCH'
+          from pathlib import Path
+          p=Path('consult-owner-demo.html');s=p.read_text()
+          def once(s,a,b):
+              assert s.count(a)==1,(a,s.count(a));return s.replace(a,b)
+          s=once(s,'独立公開DEMO R2.1</title>','独立公開DEMO R2.2</title>')
+          s=once(s,"logged=true;$('#err').textContent='';switchRole('owner')","logged=true;$('#err').textContent='';switchRole('owner');applyEntrySection()")
+          s=once(s,"if(d.role){if(d.role==='owner'", "if(d.role){entrySection=null;if(d.role==='owner'")
+          s=once(s,"const entryRole=new URLSearchParams(location.search).get('role');switchRole(['owner','staff','member','intake','ipad'].includes(entryRole)?entryRole:'owner');", "const entryParams=new URLSearchParams(location.search);const entryRole=entryParams.get('role');let entrySection=entryParams.get('section');function applyEntrySection(){const p=entrySection==='calendar'?'appointments':entrySection;entrySection=null;if(p&&(allowed().includes(p)||(p==='guide'&&role==='owner')))go(p)}switchRole(['owner','staff','member','intake','ipad'].includes(entryRole)?entryRole:'owner');if(role!=='owner')applyEntrySection();")
+          assert "connect-src 'none'" in s and "form-action 'none'" in s
+          p.write_text(s.rstrip()+'\n')
+          import re
+          Path('/tmp/consult-r22-check.js').write_text(re.search(r'<script>(.*)</script>',s,re.S)[1])
+          print('PASS: exact scoped patch; CSP preserved')
+          PY_PATCH
+          node --check /tmp/consult-r22-check.js
+          python - <<'QA'
+          from playwright.sync_api import sync_playwright
+          import http.server,threading
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPRequestHandler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          base=f'http://127.0.0.1:{server.server_port}'
+          url=base+'/consult-owner-demo.html'
+          sections={'dashboard':'ダッシュボード','calendar':'面談予定','companies':'顧問先企業','consultations':'労務相談','procedures':'手続き案件','documents':'必要書類','tasks':'期限タスク','staff':'担当者管理','settings':'事務所設定','history':'対応履歴','guide':'操作ガイド'}
+          with sync_playwright() as p:
+              b=p.chromium.launch();page=b.new_page(timezone_id='Asia/Tokyo');errors=[];external=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              def route(r):
+                  if r.request.url.startswith(base+'/'):r.continue_()
+                  else:external.append(r.request.url);r.abort()
+              page.route('**/*',route)
+              for section,label in sections.items():
+                  page.goto(url+'?role=owner&section='+section)
+                  assert page.locator('#login').is_visible() and not page.locator('#app').is_visible(),section
+                  page.locator('#pin').fill('0000');page.locator('#loginform button[type=submit]').click()
+                  assert page.locator('#login').is_visible(),section
+                  page.locator('#quick').click();assert page.locator('#app').is_visible(),section
+                  assert page.locator('#title').inner_text()==label,section
+                  if section=='calendar':
+                      assert page.locator('.day').count()==42
+                      page.locator('[data-mode=week]').click();assert page.locator('.day').count()==7
+                      page.locator('[data-mode=day]').click();assert page.locator('.day').count()==1
+                  page.locator('#nav [data-page=dashboard]').click();assert page.locator('#title').inner_text()=='ダッシュボード'
+                  print('PASS section:',section)
+              for role in ['staff','member','intake','ipad']:
+                  page.goto(url+'?role='+role+'&section=settings');assert page.locator('#app').is_visible()
+                  assert page.locator('#title').inner_text()!='事務所設定',role
+                  assert page.locator('#nav [data-page=settings]').count()==0,role
+              page.goto(url+'?role=owner&section=not-real');page.locator('#quick').click();assert page.locator('#title').inner_text()=='ダッシュボード'
+              page.goto(url+'?role=owner&section=tasks');page.locator('#quick').click();page.locator('#roles [data-role=staff]').click();page.locator('#roles [data-role=owner]').click();page.locator('#quick').click();assert page.locator('#title').inner_text()=='ダッシュボード'
+              assert not errors,errors;assert not external,external
+              b.close()
+          server.shutdown()
+          print('PASS: 11 deep links, login, navigation, calendar, role restrictions, invalid fallback, zero external requests')
+          QA
+          git add -- consult-owner-demo.html
+          git diff --cached --check
+          [ "$(git diff --cached --name-only)" = "consult-owner-demo.html" ]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'CONSULT R2.2: business entry cards and scoped links'
+          git push origin HEAD:main
