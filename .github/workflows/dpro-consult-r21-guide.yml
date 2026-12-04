@@ -1,0 +1,106 @@
+name: CONSULT R2.1 role entry and guide
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-consult-r21-guide.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-consult-r21-guide
+  cancel-in-progress: false
+jobs:
+  qa-and-apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser QA
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Guard source, patch and verify scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$(git hash-object consult-owner-demo.html)" = "0e49f7cb5eb27b871a2fd2f7fcf3c3a6cbe3cd8e" ] || { echo "SOURCE CHANGED: consult-owner-demo.html"; exit 1; }
+          [ "$(git hash-object demo-guide.html)" = "de97844f90b0cc096840cd9f509ba4256e45175d" ] || { echo "SOURCE CHANGED: demo-guide.html"; exit 1; }
+          [ "$(git hash-object product-ready-demo/demo-guide.html)" = "c81c5d786a63e978b08f54a5c4360b91d537f43a" ] || { echo "SOURCE CHANGED: product-ready-demo/demo-guide.html"; exit 1; }
+          python - <<'PY_PATCH'
+          from pathlib import Path
+          import json,re
+          base='https://dpromstk2000-lab.github.io/dpro-consult-line/consult-owner-demo.html'
+          p=Path('consult-owner-demo.html');s=p.read_text()
+          old=";switchRole('owner');\n</script>"
+          new=";const entryRole=new URLSearchParams(location.search).get('role');switchRole(['owner','staff','member','intake','ipad'].includes(entryRole)?entryRole:'owner');\n</script>"
+          assert s.count(old)==1
+          s=s.replace(old,new).replace('独立公開DEMO R2</title>','独立公開DEMO R2.1</title>')
+          p.write_text(s.rstrip()+'\n')
+          for p in [Path('demo-guide.html'),Path('product-ready-demo/demo-guide.html')]:
+              s=p.read_text();m=re.search(r'const CONFIG = (\{.*?\n\});',s,re.S);assert m,p
+              c=json.loads(m[1]);assert len(c['screens'])==5
+              c['primaryDemoUrl']=base+'?role=intake'
+              c['heroCopy']='架空の顧問先で、相談・手続き・面談・必要書類・期限管理を5役割から体験できます。'
+              c['notice']='公開模擬DEMO：架空データ・端末内保存のみ。実API、LINE送信、電子申請、書類添付は行いません。実在する個人情報・労務情報を入力しないでください。'
+              c['screenIntro']='各ボタンから役割別の模擬画面へ進めます。管理者DEMOコードは1234です。他の役割は模擬切替であり、実際の認証ではありません。'
+              c['quickInfo'][1]['text']='管理者1234／その他は模擬役割切替'
+              desc=['架空の相談・手続き依頼・面談を登録します。','架空顧問先の案件・必要書類・面談・進捗を確認します。','担当Aの架空案件・期限タスクを確認・更新します。','業務カード・日週月カレンダー・顧問先・案件・必要書類・事務所設定を体験します。担当者一覧は参照用です。','架空の面談一覧から来所済み・面談中・完了を体験します。']
+              notes=['架空の選択肢のみで体験してください。','架空みどり商事の案件のみを表示します。','担当Aの模擬画面です。実認証は行いません。','管理者DEMOコード1234。','面談受付の模擬画面です。実認証は行いません。']
+              for i,(row,role) in enumerate(zip(c['screens'],['intake','member','staff','owner','ipad'])):
+                  row['url']=base+'?role='+role;row['description']=desc[i];row['note']=notes[i]
+              s=s[:m.start(1)]+json.dumps(c,ensure_ascii=False,indent=2)+s[m.end(1):]
+              p.write_text(s.rstrip()+'\n')
+              assert all(base+'?role='+r in s for r in ['intake','member','staff','owner','ipad'])
+          print('PASS: scoped role links and honest demo notices')
+          PY_PATCH
+          python - <<'CHECK_JS'
+          from pathlib import Path
+          import re
+          s=Path('consult-owner-demo.html').read_text()
+          assert "connect-src 'none'" in s
+          Path('/tmp/consult-r21.js').write_text(re.search(r'<script>(.*)</script>',s,re.S)[1])
+          CHECK_JS
+          node --check /tmp/consult-r21.js
+          python - <<'QA'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import http.server,threading
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPRequestHandler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          base=f'http://127.0.0.1:{server.server_port}'
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              page=b.new_page(timezone_id='Asia/Tokyo');errors=[];external=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              def route(r):
+                  if r.request.url.startswith(base+'/'):r.continue_()
+                  else:external.append(r.request.url);r.abort()
+              page.route('**/*',route)
+              for role in ['owner','staff','member','intake','ipad','invalid']:
+                  page.goto(base+'/consult-owner-demo.html?role='+role)
+                  if role in ['owner','invalid']:
+                      assert page.locator('#login').is_visible();page.locator('#quick').click()
+                  assert page.locator('#app').is_visible()
+                  assert page.locator('#roles [data-role="'+('owner' if role=='invalid' else role)+'"]').count()==1
+                  if role=='ipad':assert page.locator('#nav button').count()==1
+                  if role=='intake':assert page.locator('#intakeform').is_visible()
+                  if role=='member':assert '架空さくら製作所' not in page.locator('#view').inner_text()
+              assert not errors,errors;assert not external,external
+              b.close()
+          server.shutdown()
+          print('PASS: five role entries, invalid fallback, owner login, no external communication')
+          QA
+          git add -- consult-owner-demo.html demo-guide.html product-ready-demo/demo-guide.html
+          git diff --cached --check
+          python - <<'CHECK'
+          import subprocess
+          actual=set(subprocess.check_output(["git","diff","--cached","--name-only"],text=True).splitlines())
+          assert actual=={'product-ready-demo/demo-guide.html', 'demo-guide.html', 'consult-owner-demo.html'},actual
+          CHECK
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'CONSULT R2.1 role entry and guide'
+          git push origin HEAD:main
