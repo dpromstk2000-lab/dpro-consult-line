@@ -76,7 +76,7 @@ jobs:
                handle=p.locator('#cs-tour-handle').bounding_box();a0=p.locator('#cs-tour-panel').bounding_box();cdp=c.new_cdp_session(p);x=handle['x']+30;y=handle['y']+10
                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y+40}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});cdp.detach();a1=p.locator('#cs-tour-panel').bounding_box();assertx(a1 is not None);p.locator('#cs-end').click();assertx(p.locator('#title').inner_text()==old);e.click();p.locator('#cs-tour').click()
               for i in range(count):
-               a=p.locator('#cs-tour-panel').bounding_box();b=p.locator('[data-cs-tour-target=1]').bounding_box();assertx(a is not None and b is not None);assertx(a['x']>=0 and a['y']>=0 and a['x']+a['width']<=width+1 and a['y']+a['height']<=p.viewport_size['height']+1,str(a));overlap=max(0,min(a['x']+a['width'],b['x']+b['width'])-max(a['x'],b['x']))*max(0,min(a['y']+a['height'],b['y']+b['height'])-max(a['y'],b['y']));assertx(overlap==0, f'overlap {overlap} step {i}');p.locator('#cs-next').click()
+               a=p.locator('#cs-tour-panel').bounding_box();b=p.locator('[data-cs-tour-target="1"]').bounding_box();assertx(a is not None and b is not None);assertx(a['x']>=0 and a['y']>=0 and a['x']+a['width']<=width+1 and a['y']+a['height']<=p.viewport_size['height']+1,str(a));overlap=max(0,min(a['x']+a['width'],b['x']+b['width'])-max(a['x'],b['x']))*max(0,min(a['y']+a['height'],b['y']+b['height'])-max(a['y'],b['y']));assertx(overlap==0, f'overlap {overlap} step {i}');p.locator('#cs-next').click()
               assertx(not p.locator('#cs-tour-panel').is_visible());assertx(p.locator('#title').inner_text()==old);assertx(before==p.evaluate('localStorage.getItem("dpro_consult_isolated_r2_v1")'));return {'steps':count,'width':width}
              check(f'demo {role} {width}',test)
             c.close()
@@ -84,7 +84,19 @@ jobs:
            for r in roles:
             for mode in ['quick','detailed']:
              def test_print():
-              p.goto(base+'consult-support-print.html?role='+r+'&context=demo&mode='+mode);p.evaluate('window.print=()=>{window.__printed=(window.__printed||0)+1}');p.locator('#print').click();assertx(p.evaluate('window.__printed')==1);path=out/f'{r}-{mode}.pdf';p.pdf(path=str(path),prefer_css_page_size=True,print_background=False);doc=fitz.open(path);assertx(all(590<page.rect.width<600 and 838<page.rect.height<850 for page in doc));assertx(len(doc)==1 if mode=='quick' else len(doc)>=1);assertx(all(len(page.get_text().strip())>10 for page in doc));doc[0].get_pixmap(matrix=fitz.Matrix(.9,.9)).save(out/f'{r}-{mode}.png');return {'pages':len(doc),'articles':p.locator('#manual article').count()}
+              p.goto(base+'consult-support-print.html?role='+r+'&context=demo&mode='+mode)
+              p.evaluate('() => { window.__printed=0; window.print=()=>{window.__printed++;}; }')
+              assertx(p.evaluate('window.__printed')==0,'print counter initialization')
+              assertx(p.locator('#manual article').count()>0,'manual content missing')
+              p.locator('#print').click();calls=p.evaluate('window.__printed');assertx(calls==1,f'window.print invocation count: {calls}')
+              path=out/f'{r}-{mode}.pdf';p.evaluate('() => document.fonts.ready.then(()=>true)');p.pdf(path=str(path),format='A4',prefer_css_page_size=True,print_background=False)
+              with fitz.open(path) as doc:
+               sizes=[(page.rect.width,page.rect.height) for page in doc];counts=[len(page.get_text().strip()) for page in doc]
+               for n,page in enumerate(doc):page.get_pixmap(matrix=fitz.Matrix(.9,.9)).save(out/f'{r}-{mode}-{n+1}.png')
+               assertx(all(590<w<600 and 838<h<850 for w,h in sizes),f'non-A4 page sizes: {sizes}')
+               assertx(len(doc)==1 if mode=='quick' else len(doc)>=1,f'{mode} page count: {len(doc)}')
+               assertx(all(n>10 for n in counts),f'blank/insufficient page text: {counts}')
+               return {'pages':len(doc),'articles':p.locator('#manual article').count(),'print_calls':calls,'page_sizes':sizes,'text_counts':counts}
              check(f'print {r} {mode}',test_print)
            demo_errors=list(errors);demo_blocked=list(blocked);demo_writes=list(writes);errors.clear();blocked.clear();writes.clear()
            for f in ['owner.html','staff.html','owner-ipad.html','member.html','index.html','system-check.html']:
@@ -93,7 +105,7 @@ jobs:
               source=(root/(folder+f)).read_text();assertx(source.count('id="consult-support-entry"')==1);assertx('consult-support.js?v=R13C' in source);assertx('<script src="./tutorial-v1.1.js' not in source);return 'static source check only, no real auth/API'
              check('source '+folder+f,test_source)
            c.close();browser.close()
-          server.terminate();(out/'results.json').write_text(json.dumps({'results':results,'errors':errors,'blocked':blocked,'writes':writes,'demo_errors':demo_errors,'demo_blocked':demo_blocked,'demo_writes':demo_writes,'sha':os.environ.get('GITHUB_SHA','local')},ensure_ascii=False,indent=2));print('SUMMARY',sum(r['pass'] for r in results),len(results),'errors',len(errors),'blocked',len(blocked),'writes',len(writes));print('ERRORS',errors[:15]);print('BLOCKED',blocked[:10]);print('WRITES',writes[:10])
+          server.terminate();(out/'results.json').write_text(json.dumps({'results':results,'errors':errors,'blocked':blocked,'writes':writes,'demo_errors':demo_errors,'demo_blocked':demo_blocked,'demo_writes':demo_writes,'sha':os.environ.get('GITHUB_SHA','local')},ensure_ascii=False,indent=2));print('SUMMARY',sum(r['pass'] for r in results),len(results),'errors',len(errors),'blocked',len(blocked),'writes',len(writes));print('ERRORS',errors[:15]);print('BLOCKED',blocked[:10]);print('WRITES',writes[:10]);print('DEMO ERRORS',demo_errors[:15]);print('DEMO BLOCKED',demo_blocked[:10]);print('DEMO WRITES',demo_writes[:10])
           
           if any(not r["pass"] for r in results) or demo_errors or demo_writes or demo_blocked: sys.exit(1)
           PYQA
