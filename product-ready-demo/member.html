@@ -1360,6 +1360,7 @@
 
   </style>
 <link rel="stylesheet" href="./tutorial-v1.1.css?v=CONSULT-TUTORIAL-STANDARD-V1.1-20260830">
+<link rel="stylesheet" href="../consult-support.css?v=R13C">
 </head>
 <body>
   <div class="app">
@@ -1522,7 +1523,8 @@
           <button class="tab-btn" type="button" data-target="consultations-section">労務相談</button>
           <button class="tab-btn" type="button" data-target="employees-section">対象者</button>
           <button class="tab-btn" type="button" data-target="progress-section">事務所からの連絡</button>
-        </nav>
+        <button id="consult-support-entry" type="button" data-support-role="member" data-prefix="../" data-context="work">操作サポート</button>
+</nav>
 
         <section class="panel tab-section" id="appointments-section">
           <div class="panel-header">
@@ -2594,7 +2596,8 @@ ${state.profile.contact.contact_name}です。
       }
     })();
   </script>
-<script src="./tutorial-v1.1.js?v=CONSULT-TUTORIAL-STANDARD-V1.1-20260830"></script>
+
 <script defer src="./consult-demo-entry.js?v=R1"></script>
+<script src="../consult-support.js?v=R13C"></script>
 </body>
 </html>
