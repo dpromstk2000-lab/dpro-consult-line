@@ -1,7 +1,7 @@
 name: CONSULT R13C isolated browser QA
 on:
   push:
-    branches: [consult-r13c-qa, main]
+    branches: [consult-r13c-qa, consult-r13c-qa31-close, main]
     paths:
       - 'consult-*.html'
       - 'consult-support.*'
@@ -32,7 +32,7 @@ jobs:
       - name: Isolated QA (no deployment or production API)
         run: |
           cat > /tmp/consult-r13c-qa.py <<'PYQA'
-          from playwright.sync_api import sync_playwright
+          from playwright.sync_api import sync_playwright, Error as PlaywrightError
           from pathlib import Path
           import subprocess,sys,json,time,fitz,os
           root=Path.cwd(); out=Path('consult-r13c-evidence');out.mkdir(exist_ok=True)
@@ -65,11 +65,13 @@ jobs:
               p.keyboard.press('Escape');assertx(not d.is_visible());e.click()
               for selector,filename in [('#cs-guide','consult-operation-guide.html'),('#cs-print','consult-support-print.html')]:
                with c.expect_page() as pop:p.locator(selector).click()
-               tab=pop.value;tab.wait_for_load_state();assertx(filename in tab.url and 'role='+role in tab.url,tab.url);assertx(tab.locator('#roles [aria-pressed=true]').count()==1);tab.locator('#close').click();
-               for _ in range(20):
-                if tab.is_closed():break
-                p.wait_for_timeout(50)
-               assertx(tab.is_closed(),'tab did not close');assertx(not d.is_visible());e.click()
+               tab=pop.value;tab.wait_for_load_state();assertx(filename in tab.url and 'role='+role in tab.url,tab.url);assertx(tab.locator('#roles [aria-pressed=true]').count()==1)
+               close_button=tab.locator('#close');close_button.click(trial=True);assertx(not tab.is_closed(),'tab closed before click')
+               with tab.expect_event('close',timeout=3500):
+                try: close_button.click(no_wait_after=True)
+                except PlaywrightError as exc:
+                 if not tab.is_closed() or 'Target page, context or browser has been closed' not in str(exc):raise
+               assertx(tab.is_closed(),'tab did not close');assertx(not p.is_closed(),'parent page closed');assertx(not d.is_visible());e.click()
               old=p.locator('#title').inner_text();before=p.evaluate('localStorage.getItem("dpro_consult_isolated_r2_v1")');p.locator('#cs-tour').click();assertx(p.locator('#cs-tour-panel').is_visible());
           
               if width<=650 and role=='owner':
