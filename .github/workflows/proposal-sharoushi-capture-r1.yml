@@ -1,0 +1,165 @@
+name: CONSULT proposal isolated capture R1
+on:
+  push:
+    branches: [proposal-sharoushi-capture-r1]
+    paths: ['.github/workflows/proposal-sharoushi-capture-r1.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/proposal-sharoushi-capture-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout fixed main source (read only)
+        uses: actions/checkout@v4
+        with:
+          ref: 1cad5f0fe2f243747c2abeeb3103ab3e4f26c003
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare permitted browser and fonts
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Capture isolated local fictional DEMO (no external routes or writes)
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF_NAME}" = proposal-sharoushi-capture-r1
+          test "$(git rev-parse HEAD)" = 1cad5f0fe2f243747c2abeeb3103ab3e4f26c003
+          cat > /tmp/proposal-sharoushi-capture.py <<'PY_CAPTURE'
+          from pathlib import Path
+          from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+          from threading import Thread
+          from datetime import datetime, timezone, timedelta
+          from urllib.parse import urlsplit
+          import hashlib, json, os, subprocess, struct
+          from playwright.sync_api import sync_playwright
+          
+          ROOT=Path.cwd(); OUT=Path('proposal-capture'); OUT.mkdir(exist_ok=True)
+          SOURCE='consult-owner-demo.html'; FIXED='1cad5f0fe2f243747c2abeeb3103ab3e4f26c003'
+          assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==FIXED
+          allowed={'/'+SOURCE, '/consult-operation-guide.html','/consult-support-print.html','/consult-support.css','/consult-support.js'}
+          class ReadOnly(BaseHTTPRequestHandler):
+           def do_GET(self):
+            path=urlsplit(self.path).path
+            if path not in allowed: self.send_error(404); return
+            data=(ROOT/path[1:]).read_bytes(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8' if path.endswith('.html') else 'text/css' if path.endswith('.css') else 'application/javascript'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
+           def do_HEAD(self): self.send_error(405)
+           def do_POST(self): self.send_error(405)
+           def log_message(self,*args): pass
+          server=ThreadingHTTPServer(('127.0.0.1',0),ReadOnly); Thread(target=server.serve_forever,daemon=True).start()
+          BASE=f'http://127.0.0.1:{server.server_port}'
+          shots=[]; tests=[]; blocked=[]; errors=[]; requests=[]; missing=[]
+          role=''; p=None
+          
+          def check(name,fn):
+           try:
+            detail=fn(); assert detail is not False; tests.append({'test':name,'pass':True,'detail':detail}); print('PASS',name,flush=True)
+           except Exception as e:
+            tests.append({'test':name,'pass':False,'detail':str(e)[:700]}); print('FAIL',name,str(e)[:300],flush=True)
+          
+          def route(r):
+           req=r.request; u=urlsplit(req.url); record={'method':req.method,'url':req.url}
+           if req.method not in ('GET','HEAD') or f'{u.scheme}://{u.netloc}'!=BASE or u.path not in allowed:
+            blocked.append(record); r.abort()
+           else: requests.append(record); r.continue_()
+          
+          def open_role(r,section=None):
+           global role
+           role=r; p.goto(BASE+'/'+SOURCE+'?role='+r+('&section='+section if section else ''),wait_until='load')
+           if r=='owner': p.locator('#quick').click()
+           p.locator('#app').wait_for(state='visible'); p.locator('#view').wait_for(state='visible')
+          
+          def nav(section):
+           p.locator('#nav [data-page="'+section+'"]').click(); p.locator('#nav [data-page="'+section+'"][aria-pressed="true"]').wait_for(); p.evaluate('window.scrollTo(0,0)')
+          
+          def detail(id):
+           p.locator('#view [data-detail="'+id+'"]').first.click(); p.locator('#back').wait_for(); p.evaluate('window.scrollTo(0,0)')
+          
+          def snap(name,pages,condition='架空データ・独立DEMO・端末内状態のみ'):
+           p.evaluate('document.fonts.ready'); p.evaluate('window.scrollTo(0,0)'); p.wait_for_timeout(100)
+           path=OUT/(name+'.png'); p.screenshot(path=str(path),full_page=True,animations='disabled')
+           data=path.read_bytes(); w,h=struct.unpack('>II',data[16:24]); shots.append({'file':path.name,'sha256':hashlib.sha256(data).hexdigest(),'source':SOURCE,'source_sha':FIXED,'role':role,'width':w,'height':h,'viewport':p.viewport_size,'captured_utc':datetime.now(timezone.utc).isoformat(),'condition':condition,'pages':pages,'title':p.locator('#title').inner_text() if p.locator('#title').is_visible() else 'login'})
+           return name
+          
+          def status(value):
+           p.locator('#statusform select[name=status]').select_option(label=value); p.locator('#statusform button').click(); assert '保存しました' in p.locator('#toast').inner_text(); assert value in p.locator('#view').inner_text()
+          
+          def desktop():
+           global p,role
+           ctx=browser.new_context(viewport={'width':1440,'height':1000},device_scale_factor=1,service_workers='block',locale='ja-JP',timezone_id='Asia/Tokyo'); ctx.route('**/*',route); ctx.on('page',lambda page:page.on('pageerror',lambda e:errors.append(str(e)))); p=ctx.new_page(); p.set_default_timeout(6000)
+           def owner_login():
+            global role
+            role='owner'; p.goto(BASE+'/'+SOURCE+'?role=owner'); p.locator('#login').wait_for(state='visible'); snap('owner-login',[7,8]); p.locator('#pin').fill('9999'); p.locator('#loginform').locator('button[type=submit]').click() if p.locator('#loginform button[type=submit]').count() else p.locator('#pin').press('Enter'); assert '違います' in p.locator('#err').inner_text(); p.locator('#quick').click(); p.locator('#app').wait_for(); assert p.locator('#title').inner_text()=='ダッシュボード'; return snap('owner-dashboard',[8,21,36])
+           check('owner login and dashboard',owner_login)
+           def calendar():
+            nav('appointments')
+            for mode,num in [('month',42),('week',7),('day',1)]:
+             p.locator('#view [data-mode="'+mode+'"]').click(); assert p.locator('#view [data-date]').count()==num; snap('owner-calendar-'+mode,[9,18])
+            detail('A1'); snap('owner-appointment-detail',[18]); p.locator('#back').click(); assert p.locator('#view [data-detail="A1"]').count()>0
+           check('calendar month week day and appointment return',calendar)
+           def companies():
+            nav('companies'); snap('owner-companies',[10,11]); p.locator('#view [data-company="C1"]').click(); assert '架空みどり商事 の案件' in p.locator('#view').inner_text(); snap('owner-company-related',[10,11]); p.locator('#view .back').click(); assert p.locator('#title').inner_text()=='ダッシュボード'
+           check('companies filter and return',companies)
+           for section,id,pages in [('consultations','Q1',[12,13]),('procedures','P1',[14,15]),('documents','D1',[16]),('tasks','T1',[17])]:
+            def record(section=section,id=id,pages=pages):
+             nav(section); snap('owner-'+section,pages); detail(id); snap('owner-'+section+'-detail',pages); p.locator('#back').click(); assert p.locator('#view [data-detail="'+id+'"]').count()>0
+            check('owner '+section+' list and detail',record)
+           for section,pages in [('staff',[19]),('settings',[35]),('history',[20])]:
+            check('owner '+section,lambda section=section,pages=pages:(nav(section),snap('owner-'+section,pages))[1])
+           def persist():
+            nav('consultations'); detail('Q1'); status('対応中'); snap('owner-consultation-saved',[13,20]); p.reload(); p.locator('#quick').click(); nav('consultations'); detail('Q1'); assert '対応中' in p.locator('#view').inner_text(); nav('history'); assert '就業規則の相談' in p.locator('#view').inner_text(); snap('owner-history-after-update',[20]); open_role('staff'); nav('consultations'); detail('Q1'); assert '対応中' in p.locator('#view').inner_text(); assert p.locator('#statusform select[name=assigned]').count()==0
+           check('local status save reload role reflection',persist)
+           def support():
+            open_role('owner'); p.locator('#consult-support-entry').click(); p.locator('#consult-support-dialog').wait_for(); assert p.locator('.cs-card:visible').count()==3; snap('owner-support',[40]); p.keyboard.press('Escape'); assert not p.locator('#consult-support-dialog').is_visible()
+           check('support entry three cards',support)
+           def staff():
+            open_role('staff'); snap('staff-dashboard',[22]); nav('consultations'); assert p.locator('#view [data-detail="Q2"]').count()==0; snap('staff-consultations',[23]); detail('Q1'); snap('staff-consultation-detail',[23,25]); nav('procedures'); assert p.locator('#view [data-detail="P2"]').count()==0; snap('staff-procedures',[24]); detail('P1'); snap('staff-procedure-detail',[24]); nav('tasks'); snap('staff-tasks',[24]); nav('history'); snap('staff-history',[25])
+           check('staff role scope and work screens',staff)
+           ctx.close()
+          
+          def mobile():
+           global p,role
+           ctx=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=1,service_workers='block',locale='ja-JP',timezone_id='Asia/Tokyo'); ctx.route('**/*',route); ctx.on('page',lambda page:page.on('pageerror',lambda e:errors.append(str(e)))); p=ctx.new_page(); p.set_default_timeout(6000)
+           def intake():
+            open_role('intake'); assert p.locator('#intakeform').is_visible(); snap('mobile-intake',[26]);
+            for typ,pages in [('consultations',[27]),('procedures',[28]),('appointments',[29])]:
+             p.locator('#intakeform select[name=type]').select_option(typ); snap('mobile-intake-'+typ,pages)
+            date=(datetime.now(timezone(timedelta(hours=9))).date()+timedelta(days=10)).isoformat(); p.locator('#intakeform input[name=date]').fill(date); p.locator('#intakeform select[name=time]').select_option('09:00'); p.locator('#intakeform button').click(); assert '保存しました' in p.locator('#toast').inner_text(); snap('mobile-intake-saved',[29]); p.locator('#intakeform input[name=date]').fill(date); p.locator('#intakeform select[name=type]').select_option('appointments'); p.locator('#intakeform select[name=time]').select_option('09:00'); p.locator('#intakeform button').click(); assert '埋まっています' in p.locator('#toast').inner_text()
+           check('mobile intake 3 types appointment and duplicate rejection',intake)
+           def member():
+            open_role('member'); snap('mobile-member-dashboard',[30]); nav('consultations'); assert p.locator('#view [data-detail="Q2"]').count()==0; detail('Q1'); assert p.locator('#statusform').count()==0; snap('mobile-member-consultation',[30,31]); nav('procedures'); snap('mobile-member-procedures',[30,31]); nav('documents'); snap('mobile-member-documents',[31]); detail('D1'); assert p.locator('#statusform').count()==0; snap('mobile-member-document-detail',[31]); nav('appointments'); snap('mobile-member-appointments',[30,32]); assert p.locator('#view [data-detail="A2"]').count()==0; detail('A1'); snap('mobile-member-appointment-detail',[32]);
+           check('mobile member scoped read only',member)
+           ctx.close()
+          
+          def ipad():
+           global p,role
+           ctx=browser.new_context(viewport={'width':1024,'height':768},has_touch=True,device_scale_factor=1,service_workers='block',locale='ja-JP',timezone_id='Asia/Tokyo'); ctx.route('**/*',route); ctx.on('page',lambda page:page.on('pageerror',lambda e:errors.append(str(e)))); p=ctx.new_page(); p.set_default_timeout(6000)
+           def flow():
+            open_role('ipad'); assert p.locator('#nav [data-page]').count()==1; snap('ipad-appointments',[33,34]); detail('A1'); snap('ipad-appointment-detail',[33]); status('来所済み'); snap('ipad-arrived',[33]); status('面談中'); snap('ipad-meeting',[33]); status('完了'); snap('ipad-complete',[33]); open_role('owner'); nav('appointments'); detail('A1'); assert '完了' in p.locator('#view').inner_text()
+           check('ipad arrival meeting complete and owner reflection',flow); ctx.close()
+          
+          try:
+           with sync_playwright() as pw:
+            browser=pw.chromium.launch(); desktop(); mobile(); ipad(); browser.close()
+          except Exception as exc:
+           errors.append('capture setup/runtime: '+str(exc)); print(str(exc),flush=True)
+          finally:
+           server.shutdown();
+           missing.extend(['通常業務画面の実API・認証・書き込みは対象外。独立DEMOで存在しない横断検索、文面コピー、内部メモ、顧問先の変更希望送信、SYSTEM CHECK等は本体ソース根拠のみ。','公開URLへの直接アクセス・実機・実LINEは対象外。'])
+           result={'fixed_main_sha':FIXED,'source_file_sha256':hashlib.sha256((ROOT/SOURCE).read_bytes()).hexdigest(),'branch':os.environ.get('GITHUB_REF_NAME'),'branch_commit_sha':os.environ.get('GITHUB_SHA'),'run_id':os.environ.get('GITHUB_RUN_ID'),'run_attempt':os.environ.get('GITHUB_RUN_ATTEMPT'),'job':os.environ.get('GITHUB_JOB'),'tests':tests,'screenshots':shots,'requests':requests,'blocked':blocked,'page_errors':errors,'missing':missing,'pass':bool(tests) and all(t['pass'] for t in tests) and not blocked and not errors}
+           (OUT/'capture-results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)); print('SUMMARY',sum(t['pass'] for t in tests),len(tests),'screens',len(shots),'blocked',len(blocked),'errors',len(errors),flush=True)
+           if not result['pass']: raise SystemExit(1)
+          PY_CAPTURE
+          python /tmp/proposal-sharoushi-capture.py
+      - name: Upload capture evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sharoushi-proposal-capture-r1
+          path: proposal-capture/
+          if-no-files-found: warn
+          retention-days: 7
